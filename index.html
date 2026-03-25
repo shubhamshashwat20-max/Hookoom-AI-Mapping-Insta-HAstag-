@@ -1,0 +1,1138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hookom Visual Discovery Engine — UGC Hotel Mapping</title>
+  <meta name="description" content="AI-powered UGC-to-Hotel mapping engine. Extract Instagram signals and map them to specific hotels with confidence scoring." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ===== DESIGN TOKENS ===== */
+    :root {
+      --bg-base:      #08080f;
+      --bg-surface:   #0f0f1c;
+      --bg-card:      rgba(255,255,255,0.04);
+      --bg-card-h:    rgba(255,255,255,0.07);
+      --border:       rgba(255,255,255,0.09);
+      --border-h:     rgba(255,255,255,0.18);
+
+      --purple:       #7c5cfc;
+      --purple-light: #a78bfa;
+      --indigo:       #4f46e5;
+      --pink:         #ec4899;
+      --cyan:         #06b6d4;
+      --green:        #10b981;
+      --orange:       #f59e0b;
+      --red:          #ef4444;
+
+      --grad-primary: linear-gradient(135deg, #7c5cfc 0%, #4f46e5 50%, #06b6d4 100%);
+      --grad-card:    linear-gradient(145deg, rgba(124,92,252,0.12) 0%, rgba(79,70,229,0.06) 100%);
+
+      --text-primary:   #f1f0ff;
+      --text-secondary: #a0a0c0;
+      --text-muted:     #5a5a80;
+
+      --radius-sm:  8px;
+      --radius-md:  14px;
+      --radius-lg:  20px;
+      --radius-xl:  28px;
+
+      --shadow-glow: 0 0 40px rgba(124,92,252,0.25);
+      --shadow-card: 0 8px 32px rgba(0,0,0,0.4);
+      --transition:  all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ===== RESET & BASE ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      min-height: 100vh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    /* ===== SCROLLBAR ===== */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-base); }
+    ::-webkit-scrollbar-thumb { background: var(--purple); border-radius: 3px; }
+
+    /* ===== BACKGROUND ORBS ===== */
+    .bg-orbs {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+    }
+    .orb {
+      position: absolute; border-radius: 50%; filter: blur(80px); opacity: 0.18;
+      animation: orb-drift 20s ease-in-out infinite;
+    }
+    .orb-1 { width: 600px; height: 600px; background: var(--purple); top: -200px; left: -200px; animation-delay: 0s; }
+    .orb-2 { width: 400px; height: 400px; background: var(--cyan); bottom: -150px; right: -150px; animation-delay: -7s; }
+    .orb-3 { width: 300px; height: 300px; background: var(--pink); top: 40%; left: 55%; animation-delay: -14s; }
+    @keyframes orb-drift {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      33%       { transform: translate(40px, -30px) scale(1.05); }
+      66%       { transform: translate(-20px, 25px) scale(0.97); }
+    }
+
+    /* ===== LAYOUT ===== */
+    .container {
+      position: relative; z-index: 1;
+      max-width: 1280px; margin: 0 auto; padding: 0 24px;
+    }
+
+    /* ===== HEADER ===== */
+    header {
+      padding: 32px 0 24px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 40px;
+    }
+    .header-inner {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      flex-wrap: wrap;
+    }
+    .logo {
+      display: flex; align-items: center; gap: 14px;
+    }
+    .logo-icon {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: var(--grad-primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      box-shadow: var(--shadow-glow);
+    }
+    .logo-text h1 {
+      font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px;
+      background: var(--grad-primary); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .logo-text p { font-size: 0.78rem; color: var(--text-muted); margin-top: 1px; }
+    .status-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 8px 16px; border-radius: 50px;
+      background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3);
+      font-size: 0.78rem; font-weight: 600; color: var(--green);
+    }
+    .status-dot {
+      width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+    @keyframes pulse-dot { 0%,100%{opacity:1;transform:scale(1);} 50%{opacity:0.5;transform:scale(0.85);} }
+
+    /* ===== SECTION TITLES ===== */
+    .section-label {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 0.72rem; font-weight: 700; letter-spacing: 1.5px;
+      text-transform: uppercase; color: var(--purple-light);
+      margin-bottom: 14px;
+    }
+    .section-label::before {
+      content: ''; display: block; width: 20px; height: 2px;
+      background: var(--grad-primary); border-radius: 2px;
+    }
+    h2.section-title {
+      font-size: 1.5rem; font-weight: 700; letter-spacing: -0.4px;
+      color: var(--text-primary); margin-bottom: 24px;
+    }
+
+    /* ===== GLASS CARD ===== */
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      backdrop-filter: blur(16px);
+      transition: var(--transition);
+    }
+    .card:hover { border-color: var(--border-h); background: var(--bg-card-h); }
+    .card.glow { box-shadow: var(--shadow-glow); }
+
+    /* ===== GRID LAYOUTS ===== */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; }
+    @media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 720px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 480px) { .grid-3 { grid-template-columns: 1fr; } }
+
+    /* ===== FORM ===== */
+    .form-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    }
+    @media (max-width: 720px) { .form-grid { grid-template-columns: 1fr; } }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label { font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); letter-spacing: 0.3px; }
+    input[type=text], textarea, select {
+      background: rgba(255,255,255,0.05);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 11px 14px;
+      font-family: inherit; font-size: 0.9rem; color: var(--text-primary);
+      outline: none; transition: var(--transition);
+      width: 100%;
+    }
+    input[type=text]:focus, textarea:focus, select:focus {
+      border-color: var(--purple); box-shadow: 0 0 0 3px rgba(124,92,252,0.2);
+    }
+    textarea { resize: vertical; min-height: 90px; }
+    input::placeholder, textarea::placeholder { color: var(--text-muted); }
+    select option { background: #1a1a2e; color: var(--text-primary); }
+
+    /* ===== BUTTONS ===== */
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 12px 24px; border-radius: var(--radius-md);
+      font-family: inherit; font-size: 0.9rem; font-weight: 600;
+      cursor: pointer; border: none; transition: var(--transition); white-space: nowrap;
+    }
+    .btn-primary {
+      background: var(--grad-primary); color: #fff;
+      box-shadow: 0 4px 24px rgba(124,92,252,0.4);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 32px rgba(124,92,252,0.55); }
+    .btn-primary:active { transform: translateY(0); }
+    .btn-ghost {
+      background: rgba(255,255,255,0.06); color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+    .btn-ghost:hover { background: rgba(255,255,255,0.1); border-color: var(--border-h); }
+    .btn-sm { padding: 8px 16px; font-size: 0.8rem; border-radius: var(--radius-sm); }
+    .btn-scenario {
+      background: rgba(124,92,252,0.1); color: var(--purple-light);
+      border: 1px solid rgba(124,92,252,0.3); border-radius: var(--radius-md);
+      padding: 14px 16px; text-align: left; cursor: pointer;
+      font-family: inherit; transition: var(--transition); width: 100%;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .btn-scenario:hover { background: rgba(124,92,252,0.2); border-color: rgba(124,92,252,0.6); transform: translateY(-1px); }
+    .btn-scenario.active { background: rgba(124,92,252,0.25); border-color: var(--purple); box-shadow: 0 0 20px rgba(124,92,252,0.3); }
+    .scenario-name { font-size: 0.88rem; font-weight: 700; color: var(--text-primary); }
+    .scenario-tag { font-size: 0.72rem; font-weight: 600; color: var(--purple-light); }
+
+    /* ===== PIPELINE ===== */
+    .pipeline {
+      display: flex; align-items: center; gap: 0;
+      overflow-x: auto; padding: 8px 0 12px;
+    }
+    .pipeline-step {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      flex: 1; min-width: 90px; position: relative;
+    }
+    .pipeline-step:not(:last-child)::after {
+      content: '';
+      position: absolute; top: 24px; left: 60%; width: 80%; height: 2px;
+      background: var(--border); border-radius: 2px;
+      transition: var(--transition);
+    }
+    .pipeline-step.done:not(:last-child)::after { background: var(--grad-primary); }
+    .pipeline-step.active:not(:last-child)::after { background: var(--border); }
+    .step-icon {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: rgba(255,255,255,0.05); border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; transition: var(--transition); position: relative; z-index: 1;
+    }
+    .pipeline-step.done .step-icon {
+      background: rgba(124,92,252,0.2); border-color: var(--purple);
+      box-shadow: 0 0 20px rgba(124,92,252,0.4);
+    }
+    .pipeline-step.active .step-icon {
+      background: rgba(124,92,252,0.12); border-color: var(--purple-light);
+      animation: step-pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes step-pulse { 0%,100%{box-shadow:0 0 0 0 rgba(124,92,252,0.5);} 50%{box-shadow:0 0 0 10px rgba(124,92,252,0);} }
+    .step-label { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); text-align: center; line-height: 1.3; }
+    .pipeline-step.done .step-label { color: var(--purple-light); }
+    .pipeline-step.active .step-label { color: var(--text-secondary); }
+
+    /* ===== SIGNAL BADGES ===== */
+    .signal-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 12px; }
+    @media (max-width: 480px) { .signal-grid { grid-template-columns: 1fr; } }
+    .signal-card {
+      background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+      border-radius: var(--radius-md); padding: 14px;
+      transition: var(--transition);
+    }
+    .signal-card.detected { border-color: rgba(124,92,252,0.4); background: rgba(124,92,252,0.08); }
+    .signal-card.not-detected { opacity: 0.4; }
+    .signal-header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .signal-icon { font-size: 16px; }
+    .signal-name { font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; }
+    .signal-value { font-size: 0.88rem; color: var(--text-primary); font-weight: 500; margin-bottom: 6px; word-break: break-word; }
+    .signal-weight {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 0.72rem; font-weight: 700;
+      padding: 2px 8px; border-radius: 50px;
+    }
+    .weight-high { background: rgba(16,185,129,0.15); color: var(--green); }
+    .weight-mid  { background: rgba(245,158,11,0.15); color: var(--orange); }
+    .weight-low  { background: rgba(239,68,68,0.15); color: var(--red); }
+
+    /* ===== CONFIDENCE METER ===== */
+    .confidence-layout { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; }
+    .gauge-wrap { position: relative; width: 160px; height: 160px; flex-shrink: 0; }
+    .gauge-svg { width: 160px; height: 160px; transform: rotate(-90deg); }
+    .gauge-track { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 12; stroke-linecap: round; }
+    .gauge-fill {
+      fill: none; stroke-width: 12; stroke-linecap: round;
+      stroke-dasharray: 408; stroke-dashoffset: 408;
+      transition: stroke-dashoffset 1.2s cubic-bezier(0.4,0,0.2,1), stroke 0.6s;
+    }
+    .gauge-center {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .gauge-score { font-size: 2rem; font-weight: 800; color: var(--text-primary); line-height: 1; }
+    .gauge-label { font-size: 0.7rem; font-weight: 600; color: var(--text-muted); margin-top: 2px; }
+    .score-breakdown { flex: 1; }
+    .score-row {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .score-row-label { font-size: 0.8rem; color: var(--text-secondary); width: 140px; flex-shrink: 0; }
+    .score-bar-track { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
+    .score-bar-fill { height: 100%; border-radius: 3px; transition: width 1s cubic-bezier(0.4,0,0.2,1); background: var(--grad-primary); }
+    .score-val { font-size: 0.78rem; font-weight: 700; color: var(--purple-light); width: 32px; text-align: right; }
+
+    /* ===== HOTEL CARD ===== */
+    .hotel-result {
+      display: grid; grid-template-columns: 1fr 320px; gap: 24px; align-items: start;
+    }
+    @media (max-width: 720px) { .hotel-result { grid-template-columns: 1fr; } }
+    .hotel-info .hotel-name {
+      font-size: 1.4rem; font-weight: 800; color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+    .hotel-info .hotel-address { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 14px; }
+    .hotel-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .hotel-tag {
+      padding: 4px 12px; border-radius: 50px; font-size: 0.75rem; font-weight: 600;
+    }
+    .tag-luxury { background: rgba(124,92,252,0.15); color: var(--purple-light); border: 1px solid rgba(124,92,252,0.3); }
+    .tag-verified { background: rgba(16,185,129,0.12); color: var(--green); border: 1px solid rgba(16,185,129,0.3); }
+    .tag-chain { background: rgba(6,182,212,0.12); color: var(--cyan); border: 1px solid rgba(6,182,212,0.3); }
+    .hotel-meta { display: flex; gap: 20px; flex-wrap: wrap; }
+    .meta-item { display: flex; flex-direction: column; }
+    .meta-label { font-size: 0.68rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .meta-value { font-size: 0.92rem; font-weight: 700; color: var(--text-primary); }
+    .ugc-photos-col { display: flex; flex-direction: column; gap: 8px; }
+    .ugc-photos-title { font-size: 0.72rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .photo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .photo-thumb {
+      border-radius: 8px; aspect-ratio: 1; overflow: hidden;
+      background: var(--grad-card); border: 1px solid var(--border);
+      transition: var(--transition); cursor: pointer; position: relative;
+    }
+    .photo-thumb img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      transition: transform 0.4s ease;
+    }
+    .photo-thumb:hover { border-color: var(--purple); box-shadow: 0 4px 20px rgba(124,92,252,0.3); }
+    .photo-thumb:hover img { transform: scale(1.06); }
+    .photo-thumb.large { grid-column: 1 / -1; aspect-ratio: 16/9; }
+    .photo-caption {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.7));
+      color: #fff; font-size: 0.65rem; padding: 8px 8px 5px;
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .photo-thumb:hover .photo-caption { opacity: 1; }
+    .no-hotel-placeholder {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 12px; padding: 40px; text-align: center;
+      color: var(--text-muted);
+    }
+    .no-hotel-placeholder .icon { font-size: 48px; opacity: 0.5; }
+    .no-hotel-placeholder p { font-size: 0.88rem; }
+
+    /* ===== DB SCHEMA ===== */
+    .schema-table {
+      width: 100%; border-collapse: collapse; font-size: 0.83rem;
+    }
+    .schema-table thead th {
+      text-align: left; padding: 8px 12px;
+      color: var(--text-muted); font-weight: 600; font-size: 0.72rem;
+      text-transform: uppercase; letter-spacing: 0.5px;
+      border-bottom: 1px solid var(--border);
+    }
+    .schema-table tbody tr:hover td { background: rgba(255,255,255,0.03); }
+    .schema-table tbody td {
+      padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04);
+      color: var(--text-primary); vertical-align: top;
+    }
+    .schema-table .col-field { color: var(--purple-light); font-weight: 600; font-family: 'Courier New', monospace; }
+    .schema-table .col-value { color: var(--text-secondary); font-family: 'Courier New', monospace; font-size: 0.8rem; word-break: break-all; }
+    .schema-tag {
+      display: inline-flex; padding: 2px 7px; border-radius: 4px; font-size: 0.68rem; font-weight: 700;
+      font-family: 'Courier New', monospace;
+    }
+    .type-uuid { background: rgba(79,70,229,0.2); color: #818cf8; }
+    .type-text { background: rgba(6,182,212,0.15); color: var(--cyan); }
+    .type-json { background: rgba(245,158,11,0.15); color: var(--orange); }
+    .type-float { background: rgba(16,185,129,0.15); color: var(--green); }
+    .type-ts { background: rgba(239,68,68,0.12); color: #fca5a5; }
+
+    /* ===== UNRESOLVED STATE ===== */
+    .unresolved-warning {
+      display: flex; align-items: center; gap: 14px;
+      padding: 16px 20px; border-radius: var(--radius-md);
+      background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.25);
+      color: #fca5a5; font-size: 0.88rem;
+    }
+    .unresolved-icon { font-size: 24px; }
+
+    /* ===== SPINNER ===== */
+    @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+    .spinner {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: #fff;
+      animation: spin 0.7s linear infinite;
+      display: inline-block; flex-shrink: 0;
+    }
+
+    /* ===== FADE IN ===== */
+    @keyframes fadeUp { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+    .fade-in { animation: fadeUp 0.4s ease forwards; }
+    .fade-in-delay-1 { animation: fadeUp 0.4s ease 0.08s both; }
+    .fade-in-delay-2 { animation: fadeUp 0.4s ease 0.16s both; }
+    .fade-in-delay-3 { animation: fadeUp 0.4s ease 0.24s both; }
+    .fade-in-delay-4 { animation: fadeUp 0.4s ease 0.32s both; }
+
+    /* ===== MISC ===== */
+    .divider { height: 1px; background: var(--border); margin: 32px 0; }
+    .mt-16 { margin-top: 16px; }
+    .mt-24 { margin-top: 24px; }
+    .mt-40 { margin-top: 40px; }
+    .flex-end { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 12px; border-radius: 50px; font-size: 0.75rem; font-weight: 600;
+    }
+    .pill-purple { background: rgba(124,92,252,0.15); color: var(--purple-light); }
+    .processing-msg {
+      display: flex; align-items: center; gap: 10px;
+      color: var(--text-secondary); font-size: 0.88rem;
+      padding: 12px 0;
+    }
+    .result-section { display: none; }
+    .result-section.visible { display: block; }
+    footer {
+      margin-top: 60px; padding: 24px 0;
+      border-top: 1px solid var(--border);
+      text-align: center; color: var(--text-muted); font-size: 0.78rem;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Background orbs -->
+<div class="bg-orbs">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+
+<div class="container">
+
+  <!-- ===== HEADER ===== -->
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">🏨</div>
+        <div class="logo-text">
+          <h1>Hookom Visual Discovery Engine</h1>
+          <p>UGC-to-Hotel AI Mapping System &nbsp;·&nbsp; Phase 1</p>
+        </div>
+      </div>
+      <div class="status-badge"><div class="status-dot"></div>Engine Online</div>
+    </div>
+  </header>
+
+  <!-- ===== TEST SCENARIOS ===== -->
+  <section class="fade-in">
+    <div class="section-label">Test Scenarios</div>
+    <h2 class="section-title">Pre-Built Test Cases</h2>
+    <div class="grid-3" id="scenariosGrid"></div>
+  </section>
+
+  <div class="divider"></div>
+
+  <!-- ===== INGESTION FORM ===== -->
+  <section class="fade-in-delay-1">
+    <div class="section-label">UGC Ingestion Layer</div>
+    <h2 class="section-title">Submit UGC Post</h2>
+    <div class="card glow">
+      <div class="form-grid">
+        <div class="form-group full">
+          <label for="caption">📝 Caption</label>
+          <textarea id="caption" placeholder="e.g. Woke up to this view at Taj Mahal Palace… unreal ✨ #luxurytravel"></textarea>
+        </div>
+        <div class="form-group">
+          <label for="hashtags">🏷️ Hashtags (comma-separated)</label>
+          <input type="text" id="hashtags" placeholder="#tajmahal, #mumbaihotels, #luxurytravel" />
+        </div>
+        <div class="form-group">
+          <label for="mention">@ Mention</label>
+          <input type="text" id="mention" placeholder="@tajhotels" />
+        </div>
+        <div class="form-group">
+          <label for="geolat">📍 Geolat</label>
+          <input type="text" id="geolat" placeholder="18.9220" />
+        </div>
+        <div class="form-group">
+          <label for="geolon">📍 Geolon</label>
+          <input type="text" id="geolon" placeholder="72.8347" />
+        </div>
+        <div class="form-group">
+          <label for="mediaUrl">🖼️ Media URL</label>
+          <input type="text" id="mediaUrl" placeholder="https://instagram.com/p/abc123/media" />
+        </div>
+        <div class="form-group">
+          <label for="source">Source</label>
+          <select id="source">
+            <option value="instagram">Instagram API</option>
+            <option value="manual">Manual Upload</option>
+            <option value="partner">Partner Feed</option>
+          </select>
+        </div>
+      </div>
+      <div class="flex-end">
+        <button class="btn btn-ghost btn-sm" onclick="resetAll()">⟳ Reset</button>
+        <button class="btn btn-primary" id="runBtn" onclick="runPipeline()">
+          <span id="runBtnIcon">⚡</span> Run Mapping Engine
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== PIPELINE FLOW ===== -->
+  <div class="divider"></div>
+  <section class="fade-in-delay-2">
+    <div class="section-label">Mapping Engine</div>
+    <h2 class="section-title">Pipeline Status</h2>
+    <div class="card">
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-step" id="step-0">
+          <div class="step-icon">📥</div>
+          <div class="step-label">Ingest</div>
+        </div>
+        <div class="pipeline-step" id="step-1">
+          <div class="step-icon">🔍</div>
+          <div class="step-label">Extract Signals</div>
+        </div>
+        <div class="pipeline-step" id="step-2">
+          <div class="step-icon">🧠</div>
+          <div class="step-label">NLP / NER</div>
+        </div>
+        <div class="pipeline-step" id="step-3">
+          <div class="step-icon">🗄️</div>
+          <div class="step-label">Match Hotel DB</div>
+        </div>
+        <div class="pipeline-step" id="step-4">
+          <div class="step-icon">📍</div>
+          <div class="step-label">Google Places</div>
+        </div>
+        <div class="pipeline-step" id="step-5">
+          <div class="step-icon">✅</div>
+          <div class="step-label">Assign Hotel</div>
+        </div>
+      </div>
+      <div id="pipelineStatus" class="processing-msg" style="display:none"></div>
+    </div>
+  </section>
+
+  <!-- ===== RESULTS ===== -->
+  <div id="resultsArea" class="result-section">
+
+    <div class="divider"></div>
+
+    <!-- Signal Extraction -->
+    <section>
+      <div class="section-label">Signal Extraction</div>
+      <h2 class="section-title">Extracted Signals</h2>
+      <div class="signal-grid" id="signalGrid"></div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- Confidence Score -->
+    <section>
+      <div class="section-label">AI Confidence Scoring</div>
+      <h2 class="section-title">Confidence Analysis</h2>
+      <div class="card">
+        <div class="confidence-layout">
+          <div class="gauge-wrap">
+            <svg class="gauge-svg" viewBox="0 0 160 160">
+              <circle class="gauge-track" cx="80" cy="80" r="65"/>
+              <circle class="gauge-fill" id="gaugeFill" cx="80" cy="80" r="65" stroke="url(#gaugeGrad)"/>
+              <defs>
+                <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#7c5cfc"/>
+                  <stop offset="100%" stop-color="#06b6d4"/>
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="gauge-center">
+              <div class="gauge-score" id="gaugeScore">–</div>
+              <div class="gauge-label">Confidence</div>
+            </div>
+          </div>
+          <div class="score-breakdown" id="scoreBreakdown"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- Hotel Match -->
+    <section>
+      <div class="section-label">Hotel Match Result</div>
+      <h2 class="section-title">Matched Hotel</h2>
+      <div class="card glow" id="hotelResultCard"></div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- DB Schema Record -->
+    <section>
+      <div class="section-label">Storage Layer</div>
+      <h2 class="section-title">Database Record</h2>
+      <div class="card">
+        <table class="schema-table" id="schemaTable">
+          <thead>
+            <tr>
+              <th>Field</th>
+              <th>Type</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody id="schemaTbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </div><!-- /resultsArea -->
+
+  <footer>
+    Hookom Visual Discovery Engine &nbsp;·&nbsp; UGC-to-Hotel AI Mapping &nbsp;·&nbsp; Phase 1 Demo
+  </footer>
+
+</div><!-- /container -->
+
+<script>
+/* ============================================================
+   DATA: Test Scenarios
+   ============================================================ */
+const SCENARIOS = [
+  {
+    id: 1,
+    name: '🗺️ High Confidence Geotag',
+    tag: 'Geotag · Score 0.90',
+    description: 'Strong GPS coordinates resolve directly to hotel.',
+    caption: 'Woke up to the most breathtaking view of the Gateway of India from my suite window 🌅 This is what luxury feels like. Absolutely love it here!',
+    hashtags: '#tajmahal, #mumbai, #luxurytravel, #gatewayofindia',
+    mention: '@tajhotels',
+    geolat: '18.9220',
+    geolon: '72.8347',
+    mediaUrl: 'https://instagram.com/p/ge0tag001/media',
+    source: 'instagram',
+    result: {
+      hotel: 'The Taj Mahal Palace',
+      address: 'Apollo Bunder, Colaba, Mumbai 400001',
+      tags: ['Luxury', 'Verified', 'IHCL Chain'],
+      rating: '4.9',
+      reviewCount: '12,480',
+      photos: [
+        { src: 'img_taj_suite.png', caption: 'Suite view – Gateway of India' },
+        { src: 'img_taj_ext.png', caption: 'Taj Mahal Palace exterior' }
+      ],
+      dominantSignal: 'Geotag',
+      confidence: 0.90,
+      scores: { geotag: 0.9, mention: 0.8, hashtag: 0.7, caption: 0.5 },
+      entities: ['Gateway of India', 'Mumbai', 'Taj Mahal Palace'],
+      resolved: true
+    }
+  },
+  {
+    id: 2,
+    name: '📣 Mention + Hashtag Signal',
+    tag: 'Mention + Hashtag · Score 0.80',
+    description: 'Hotel mention and branded hashtag co-occurrence.',
+    caption: 'Beach, cocktails, and good vibes only! 🍹🏖️ Couldn\'t have asked for a better weekend escape.',
+    hashtags: '#marriottgoa, #goahotel, #beachresort, #marriottbonvoy',
+    mention: '@marriottgoa',
+    geolat: '',
+    geolon: '',
+    mediaUrl: 'https://instagram.com/p/mh0001marriott/media',
+    source: 'instagram',
+    result: {
+      hotel: 'Marriott Resort & Spa Goa',
+      address: 'Miramar Beach, Panaji, Goa 403001',
+      tags: ['Luxury', 'Verified', 'Marriott'],
+      rating: '4.7',
+      reviewCount: '8,902',
+      photos: [
+        { src: 'img_goa_beach.png', caption: 'Infinity pool at the Arabian Sea' },
+        { src: 'img_goa_cocktails.png', caption: 'Beachside cocktails' }
+      ],
+      dominantSignal: 'Mention + Hashtag',
+      confidence: 0.80,
+      scores: { geotag: 0.0, mention: 0.8, hashtag: 0.8, caption: 0.4 },
+      entities: ['Goa', 'Marriott Resort'],
+      resolved: true
+    }
+  },
+  {
+    id: 3,
+    name: '🧠 Caption NLP Only',
+    tag: 'Caption NER · Score 0.60',
+    description: 'No geo/mention — hotel inferred from NLP entities.',
+    caption: 'There is something magical about watching the sun set over Lake Pichola while floating on a boat near the white marble palace. Udaipur, you have my heart. 🫶',
+    hashtags: '#udaipur, #rajasthan, #travel',
+    mention: '',
+    geolat: '',
+    geolon: '',
+    mediaUrl: 'https://instagram.com/p/nlpcaption003/media',
+    source: 'manual',
+    result: {
+      hotel: 'Oberoi Udaivilas',
+      address: 'Haridasji Ki Magri, Udaipur, Rajasthan 313001',
+      tags: ['Ultra Luxury', 'Verified', 'Oberoi Group'],
+      rating: '4.9',
+      reviewCount: '6,130',
+      photos: [
+        { src: 'img_udaipur_lake.png', caption: 'Lake Pichola at sunset' },
+        { src: 'img_udaipur_pool.png', caption: 'Private pool with lake view' }
+      ],
+      dominantSignal: 'Caption NLP',
+      confidence: 0.60,
+      scores: { geotag: 0.0, mention: 0.0, hashtag: 0.4, caption: 0.6 },
+      entities: ['Lake Pichola', 'Udaipur', 'Marble Palace'],
+      resolved: true
+    }
+  },
+  {
+    id: 4,
+    name: '⚠️ Weak Signals Only',
+    tag: 'Weak Signals · Score 0.30',
+    description: 'Multiple ambiguous signals — low confidence, unresolved.',
+    caption: 'What a night! Great hotel, amazing food, loved the pool. Will definitely be back! 🙌',
+    hashtags: '#hotel, #travel, #vacation, #pool',
+    mention: '',
+    geolat: '',
+    geolon: '',
+    mediaUrl: 'https://instagram.com/p/weak004/media',
+    source: 'partner',
+    result: {
+      hotel: null,
+      address: null,
+      tags: [],
+      rating: null,
+      reviewCount: null,
+      photos: [],
+      dominantSignal: 'None (Weak)',
+      confidence: 0.30,
+      scores: { geotag: 0.0, mention: 0.0, hashtag: 0.3, caption: 0.3 },
+      entities: [],
+      resolved: false
+    }
+  },
+  {
+    id: 5,
+    name: '🔀 Mixed Signals',
+    tag: 'Geo + Caption · Score 0.87',
+    description: 'Geotag confirmed by caption entity recognition.',
+    caption: 'Living the dream at Four Seasons Mumbai. The infinity pool at sunset is something else entirely 🏊‍♂️ #FourSeasons',
+    hashtags: '#fourseasonsmumbai, #luxuryhotel, #infinitypool',
+    mention: '',
+    geolat: '19.0596',
+    geolon: '72.8297',
+    mediaUrl: 'https://instagram.com/p/mixed005/media',
+    source: 'instagram',
+    result: {
+      hotel: 'Four Seasons Hotel Mumbai',
+      address: '114 Dr E Moses Road, Worli, Mumbai 400018',
+      tags: ['Luxury', 'Verified', 'Four Seasons'],
+      rating: '4.8',
+      reviewCount: '5,740',
+      photos: [
+        { src: 'img_fs_pool.png', caption: 'Rooftop infinity pool' },
+        { src: 'img_fs_view.png', caption: 'Mumbai skyline from suite' }
+      ],
+      dominantSignal: 'Geotag + Caption',
+      confidence: 0.87,
+      scores: { geotag: 0.9, mention: 0.0, hashtag: 0.6, caption: 0.6 },
+      entities: ['Four Seasons Mumbai', 'Worli', 'Infinity Pool'],
+      resolved: true
+    }
+  }
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let currentResult = null;
+let activeScenario = null;
+
+/* ============================================================
+   RENDER SCENARIOS
+   ============================================================ */
+function renderScenarios() {
+  const grid = document.getElementById('scenariosGrid');
+  grid.innerHTML = SCENARIOS.map(s => `
+    <button class="btn-scenario" id="sc-${s.id}" onclick="loadScenario(${s.id})">
+      <span class="scenario-name">${s.name}</span>
+      <span class="scenario-tag">${s.tag}</span>
+    </button>
+  `).join('');
+}
+
+function loadScenario(id) {
+  const s = SCENARIOS.find(x => x.id === id);
+  if (!s) return;
+  activeScenario = id;
+  document.querySelectorAll('.btn-scenario').forEach(b => b.classList.remove('active'));
+  document.getElementById(`sc-${id}`).classList.add('active');
+
+  document.getElementById('caption').value = s.caption;
+  document.getElementById('hashtags').value = s.hashtags;
+  document.getElementById('mention').value = s.mention;
+  document.getElementById('geolat').value = s.geolat;
+  document.getElementById('geolon').value = s.geolon;
+  document.getElementById('mediaUrl').value = s.mediaUrl;
+  document.getElementById('source').value = s.source;
+
+  runPipeline(s.result);
+}
+
+/* ============================================================
+   PIPELINE ANIMATION
+   ============================================================ */
+function resetPipeline() {
+  for (let i = 0; i <= 5; i++) {
+    const el = document.getElementById(`step-${i}`);
+    el.classList.remove('done','active');
+  }
+  document.getElementById('pipelineStatus').style.display = 'none';
+}
+
+const STEP_MESSAGES = [
+  '📥 Ingesting UGC post…',
+  '🔍 Extracting signals (geotag, hashtags, mentions)…',
+  '🧠 Running NLP / Named Entity Recognition…',
+  '🗄️ Searching hotel database for entity matches…',
+  '📍 Cross-referencing with Google Places API…',
+  '✅ Hotel assignment complete!'
+];
+
+function animatePipeline(result, callback) {
+  resetPipeline();
+  const statusEl = document.getElementById('pipelineStatus');
+  statusEl.style.display = 'flex';
+  let step = 0;
+
+  function nextStep() {
+    if (step > 0) document.getElementById(`step-${step-1}`).classList.replace('active','done');
+    if (step <= 5) {
+      document.getElementById(`step-${step}`).classList.add('active');
+      statusEl.innerHTML = `<div class="spinner"></div><span>${STEP_MESSAGES[step]}</span>`;
+      step++;
+      setTimeout(nextStep, step <= 5 ? 700 : 400);
+    } else {
+      document.getElementById(`step-5`).classList.replace('active','done');
+      statusEl.innerHTML = `<span style="color:var(--green)">✅ Mapping complete — ${result.resolved ? result.hotel : 'Low confidence, unresolved'}</span>`;
+      callback();
+    }
+  }
+  nextStep();
+}
+
+/* ============================================================
+   SIGNAL CARDS
+   ============================================================ */
+function renderSignals(formData, result) {
+  const hasGeo = formData.geolat && formData.geolon;
+  const hasMention = formData.mention;
+  const hasHashtag = formData.hashtags;
+  const hasCaption = formData.caption;
+
+  const signals = [
+    {
+      icon: '📍',
+      name: 'Geotag',
+      detected: hasGeo,
+      value: hasGeo ? `${parseFloat(formData.geolat).toFixed(4)}, ${parseFloat(formData.geolon).toFixed(4)}` : 'No coordinates found',
+      weightClass: 'weight-high',
+      weight: '0.9 weight'
+    },
+    {
+      icon: '@',
+      name: 'Mention',
+      detected: !!hasMention,
+      value: hasMention || 'No mention detected',
+      weightClass: 'weight-mid',
+      weight: '0.8 weight'
+    },
+    {
+      icon: '#',
+      name: 'Hashtags',
+      detected: !!hasHashtag,
+      value: hasHashtag ? formData.hashtags.split(',').slice(0,3).map(h=>h.trim()).join(' ') : 'No hashtags',
+      weightClass: 'weight-mid',
+      weight: '0.8 weight'
+    },
+    {
+      icon: '🧠',
+      name: 'Caption NLP',
+      detected: result.entities.length > 0,
+      value: result.entities.length > 0 ? result.entities.join(', ') : 'No entities extracted',
+      weightClass: 'weight-low',
+      weight: '0.6 weight'
+    }
+  ];
+
+  document.getElementById('signalGrid').innerHTML = signals.map(s => `
+    <div class="signal-card ${s.detected ? 'detected' : 'not-detected'}">
+      <div class="signal-header">
+        <span class="signal-icon">${s.icon}</span>
+        <span class="signal-name">${s.name}</span>
+      </div>
+      <div class="signal-value">${s.value}</div>
+      <span class="signal-weight ${s.detected ? s.weightClass : 'weight-low'}">${s.detected ? '✓ Detected' : '✗ Missing'} &nbsp;·&nbsp; ${s.weight}</span>
+    </div>
+  `).join('');
+}
+
+/* ============================================================
+   CONFIDENCE GAUGE
+   ============================================================ */
+function renderGauge(score, scores) {
+  const circumference = 2 * Math.PI * 65;
+  const offset = circumference * (1 - score);
+  const fill = document.getElementById('gaugeFill');
+  fill.style.strokeDasharray = circumference;
+
+  const color = score >= 0.7 ? '#10b981' : score >= 0.5 ? '#f59e0b' : '#ef4444';
+  fill.style.stroke = color;
+  setTimeout(() => { fill.style.strokeDashoffset = offset; }, 50);
+
+  document.getElementById('gaugeScore').textContent = score.toFixed(2);
+
+  const rows = [
+    { label: '📍 Geotag', val: scores.geotag },
+    { label: '@ Mention', val: scores.mention },
+    { label: '# Hashtag', val: scores.hashtag },
+    { label: '🧠 Caption NLP', val: scores.caption }
+  ];
+
+  document.getElementById('scoreBreakdown').innerHTML = rows.map(r => `
+    <div class="score-row">
+      <span class="score-row-label">${r.label}</span>
+      <div class="score-bar-track"><div class="score-bar-fill" style="width:${r.val*100}%"></div></div>
+      <span class="score-val">${r.val.toFixed(1)}</span>
+    </div>
+  `).join('');
+}
+
+/* ============================================================
+   HOTEL CARD
+   ============================================================ */
+function renderHotelCard(result) {
+  const card = document.getElementById('hotelResultCard');
+  if (!result.resolved) {
+    card.innerHTML = `
+      <div class="unresolved-warning">
+        <div class="unresolved-icon">⚠️</div>
+        <div>
+          <strong>Mapping Unresolved</strong><br/>
+          Confidence score (${result.confidence.toFixed(2)}) is below the threshold (0.50). This UGC post will be flagged for manual review in the Admin Dashboard. No hotel has been assigned.
+        </div>
+      </div>
+      <div class="no-hotel-placeholder">
+        <div class="icon">🤷</div>
+        <p>Insufficient signals to identify the hotel. Common causes: generic captions, no geotag, no brand mentions.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const tagHtml = result.tags.map(t => {
+    const cls = t.toLowerCase().includes('luxury') || t.toLowerCase().includes('ultra') ? 'tag-luxury'
+              : t === 'Verified' ? 'tag-verified' : 'tag-chain';
+    return `<span class="hotel-tag ${cls}">${t}</span>`;
+  }).join('');
+
+  const photoHtml = result.photos.length ? `
+    <div class="ugc-photos-col">
+      <div class="ugc-photos-title">📸 Real Traveler Photos</div>
+      <div class="photo-grid">
+        <div class="photo-thumb large">
+          <img src="${result.photos[0].src}" alt="${result.photos[0].caption}" loading="lazy" />
+          <div class="photo-caption">${result.photos[0].caption}</div>
+        </div>
+        ${result.photos.slice(1).map(p => `
+          <div class="photo-thumb">
+            <img src="${p.src}" alt="${p.caption}" loading="lazy" />
+            <div class="photo-caption">${p.caption}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  ` : '';
+
+  card.innerHTML = `
+    <div class="hotel-result">
+      <div class="hotel-info">
+        <div class="hotel-name">🏨 ${result.hotel}</div>
+        <div class="hotel-address">📍 ${result.address}</div>
+        <div class="hotel-tags">${tagHtml}</div>
+        <div class="hotel-meta">
+          <div class="meta-item"><span class="meta-label">Dominant Signal</span><span class="meta-value">${result.dominantSignal}</span></div>
+          <div class="meta-item"><span class="meta-label">Confidence</span><span class="meta-value" style="color:var(--green)">${result.confidence.toFixed(2)}</span></div>
+          <div class="meta-item"><span class="meta-label">Rating</span><span class="meta-value">⭐ ${result.rating}</span></div>
+          <div class="meta-item"><span class="meta-label">Reviews</span><span class="meta-value">${result.reviewCount}</span></div>
+        </div>
+      </div>
+      ${photoHtml}
+    </div>
+  `;
+}
+
+/* ============================================================
+   DB SCHEMA RECORD
+   ============================================================ */
+function renderSchema(formData, result) {
+  const id = 'ugc-' + Math.random().toString(36).substr(2, 9);
+  const entities = JSON.stringify(result.entities);
+  const now = new Date().toISOString();
+  const rows = [
+    { field: 'id',                type: 'uuid',  typeClass: 'type-uuid', value: id },
+    { field: 'media_url',         type: 'text',  typeClass: 'type-text', value: formData.mediaUrl || 'null' },
+    { field: 'caption',           type: 'text',  typeClass: 'type-text', value: (formData.caption||'').substring(0,60) + '…' },
+    { field: 'extracted_entities',type: 'json',  typeClass: 'type-json', value: entities },
+    { field: 'mapped_hotel_id',   type: 'text',  typeClass: 'type-text', value: result.resolved ? 'HOTEL-' + result.hotel.replace(/\s+/g,'').substring(0,10).toUpperCase() : 'NULL' },
+    { field: 'confidence_score',  type: 'float', typeClass: 'type-float', value: result.confidence.toFixed(2) },
+    { field: 'created_at',        type: 'timestamp', typeClass: 'type-ts', value: now }
+  ];
+
+  document.getElementById('schemaTbody').innerHTML = rows.map(r => `
+    <tr>
+      <td class="col-field">${r.field}</td>
+      <td><span class="schema-tag ${r.typeClass}">${r.type}</span></td>
+      <td class="col-value">${r.value}</td>
+    </tr>
+  `).join('');
+}
+
+/* ============================================================
+   MAIN PIPELINE RUNNER
+   ============================================================ */
+function getFormData() {
+  return {
+    caption:  document.getElementById('caption').value.trim(),
+    hashtags: document.getElementById('hashtags').value.trim(),
+    mention:  document.getElementById('mention').value.trim(),
+    geolat:   document.getElementById('geolat').value.trim(),
+    geolon:   document.getElementById('geolon').value.trim(),
+    mediaUrl: document.getElementById('mediaUrl').value.trim(),
+    source:   document.getElementById('source').value
+  };
+}
+
+function computeResult(formData) {
+  // Compute a generic result based on form data when no scenario is loaded
+  const hasGeo = formData.geolat && formData.geolon;
+  const hasMention = !!formData.mention;
+  const hasHashtag = formData.hashtags.split(',').filter(h => h.trim().length > 2).length > 1;
+  const captionWords = formData.caption.toLowerCase();
+
+  let confidence = 0;
+  const scores = { geotag: 0, mention: 0, hashtag: 0, caption: 0 };
+  const entities = [];
+
+  if (hasGeo) { scores.geotag = 0.9; confidence = Math.max(confidence, 0.9); }
+  if (hasMention) { scores.mention = 0.8; confidence = Math.max(confidence, 0.7); entities.push(formData.mention.replace('@','')); }
+  if (hasHashtag) { scores.hashtag = 0.6; confidence = Math.max(confidence, confidence + 0.1); }
+
+  // Basic NLP keyword extraction
+  const keywords = ['hotel', 'resort', 'palace', 'inn', 'suites', 'lodge', 'spa', 'beach', 'pool', 'view'];
+  const found = keywords.filter(k => captionWords.includes(k));
+  if (found.length > 0) { scores.caption = 0.5; entities.push(...found); }
+
+  // Clamp
+  confidence = Math.min(0.95, Math.max(0.20, confidence));
+
+  if (!hasGeo && !hasMention && !hasHashtag && found.length === 0) {
+    confidence = 0.25;
+  }
+
+  return {
+    hotel: confidence >= 0.7 ? 'Custom Match Found' : null,
+    address: confidence >= 0.7 ? 'Location determined via signals' : null,
+    tags: confidence >= 0.7 ? ['Mapped'] : [],
+    rating: confidence >= 0.7 ? 'N/A' : null,
+    reviewCount: confidence >= 0.7 ? 'N/A' : null,
+    photos: confidence >= 0.7 ? ['🏨','🌟','🛎️'] : [],
+    dominantSignal: hasGeo ? 'Geotag' : hasMention ? 'Mention' : hasHashtag ? 'Hashtag' : 'Caption NLP',
+    confidence,
+    scores,
+    entities,
+    resolved: confidence >= 0.5
+  };
+}
+
+function runPipeline(precomputedResult) {
+  const formData = getFormData();
+
+  if (!formData.caption && !formData.geolat && !formData.mention) {
+    alert('Please fill in at least the caption or load a test scenario.');
+    return;
+  }
+
+  const result = precomputedResult || computeResult(formData);
+  currentResult = result;
+
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<div class="spinner"></div> Processing…';
+
+  document.getElementById('resultsArea').classList.remove('visible');
+
+  animatePipeline(result, () => {
+    setTimeout(() => {
+      renderSignals(formData, result);
+      renderGauge(result.confidence, result.scores);
+      renderHotelCard(result);
+      renderSchema(formData, result);
+
+      document.getElementById('resultsArea').classList.add('visible');
+      document.getElementById('resultsArea').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      btn.disabled = false;
+      btn.innerHTML = '<span>⚡</span> Run Mapping Engine';
+    }, 300);
+  });
+}
+
+/* ============================================================
+   RESET
+   ============================================================ */
+function resetAll() {
+  ['caption','hashtags','mention','geolat','geolon','mediaUrl'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('source').value = 'instagram';
+  activeScenario = null;
+  document.querySelectorAll('.btn-scenario').forEach(b => b.classList.remove('active'));
+  resetPipeline();
+  document.getElementById('resultsArea').classList.remove('visible');
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+renderScenarios();
+</script>
+</body>
+</html>
